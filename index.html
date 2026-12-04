@@ -426,7 +426,7 @@ function blankSession(){
     names:[], scriptsOk:false, howtoSent:false, thanked:false, thankedAt:null};
 }
 function blankName(){
-  return {id:uid(), name:"", phone:"", type:"", rel:"", relOther:"", door:"", because:"", note:"", hot:"", line:"", open:false, sCallAfter:null, sTextForgot:null, sCallForgot:null, how:"", by:"", fallback:"", nudgeOk:false, script:null, reply:null,
+  return {id:uid(), name:"", phone:"", type:"", rel:"", relOther:"", door:"", because:"", note:"", hot:"", line:"", open:false, sCallAfter:null, sTextForgot:null, sCallForgot:null, sAsk:null, sFirst:null, how:"", by:"", fallback:"", nudgeOk:false, script:null, reply:null,
     sent:false, landedAt:null, replied:false, answered:false, booked:false, bsc:false, nudged:false};
 }
 function load(){
@@ -590,13 +590,23 @@ function textForgot(n){
   const f = first(n.name) || "[Name]", I = introName(), [a,b] = timesAB(), d = DOOR[n.door] || DOOR.other;
   return `Hi ${f}! This is ${meFirst()}, ${I}'s friend. ${I} said it was okay for me to reach out, so I'm starting this group text for the three of us. Thank you, ${I}! ${fill(d.reply)} What's better for you, ${a} or ${b}?`;
 }
+/* referral introduction: the ask to the connector, and your first words with the new person */
+function askIntro(n){
+  const f = first(n.name) || "them";
+  return `Would you be comfortable introducing us by text or email? You can say that I work with an RFM team that helps families and business owners identify gaps, coordinate resources and make informed decisions. I would simply like to learn what matters to ${f} and see whether a second conversation makes sense.`;
+}
+function firstWords(n){
+  return `Thank you for making time. I understand why ${introName()} thought we should meet. I would like to learn about your priorities first. Then I can explain where our team may be useful.`;
+}
 /* key -> [stored field, builder] */
 const SX = {
   hand:      ["script",      n => buildScript(n)],
   textAfter: ["reply",       n => buildReply(n)],
   callAfter: ["sCallAfter",  callAfter],
   textForgot:["sTextForgot", textForgot],
-  callForgot:["sCallForgot", callForgot]
+  callForgot:["sCallForgot", callForgot],
+  ask:       ["sAsk",        askIntro],
+  firstWords:["sFirst",      firstWords]
 };
 function sxOf(k, n){ const [f, b] = SX[k]; return n[f] ?? b(n); }
 const sxOpen = new Set();   // which script dropdowns are open, so a redraw keeps them open
@@ -798,12 +808,14 @@ function stepHTML(){
     ${rn.map((n,i) => {
       const F = esc(first(n.name)), how = n.how, fb = n.fallback;
       const list = [];
+      list.push(dd("ask", n, `Ask ${I} to introduce you`, `By text or email. A specific intro gives ${F} a reason to say yes.`));
       if(how !== "call"){
         list.push(dd("hand", n, "Digital handshake script", `${I} sends this group text to ${F} and you`));
         list.push(dd("textAfter", n, "Text after the digital handshake", `Your reply in the group text, inside 1 hour`));
         list.push(dd("callAfter", n, "Phone call after the digital handshake", `When you call ${F}`));
       }
       if(how === "first" && fb === "text") list.push(dd("textForgot", n, "Text if they forgot the digital handshake", `No word in 48 hours. You start the group text.`));
+      list.push(dd("firstWords", n, `Your first words with ${F}`, `Don't spend ${I}'s trust on a pitch. Learn first.`));
       if(how === "call" || (how === "first" && fb === "call")) list.push(dd("callForgot", n, how === "call" ? `Phone call using ${I}'s name` : "Phone call if they forgot the digital handshake", how === "call" ? `${I} said it's OK to call` : `No word in 48 hours. You call ${F}.`));
       return `
       <div class="scard glass">
@@ -900,6 +912,7 @@ function bodyHTML(n){
     <label class="f">How will ${I} introduce you?</label>
     <p class="line">Ask first: "How do you prefer introducing them to me?"</p>
     <p class="line">If they're not sure: "We do something called a <b>digital handshake</b>. I write a group text for you. It takes all the guesswork out of it. You copy it, paste it, and send it to ${F} and me. Want to send it now, or talk to them first?"</p>
+    <p class="line">Or ask: "Would you be comfortable introducing us by text or email? You can say that I work with an RFM team that helps families and business owners identify gaps, coordinate resources and make informed decisions. I would simply like to learn what matters to ${F} and see whether a second conversation makes sense."</p>
     <div class="chips" style="margin-top:8px">${chip("how","now","Send it now")}${chip("how","first","Talk first")}${chip("how","call","OK for me to call")}</div>
     ${n.how === "first" ? `
       <p class="line" style="margin-top:12px">Say: "That's totally fine. When do you think you'll talk to them?"</p>
@@ -1151,7 +1164,7 @@ document.addEventListener("input", e => {
   if(t.dataset.n){
     const n = nameById(t.dataset.id);
     if(t.dataset.n === "phone") t.value = fmtPhone(t.value);
-    n[t.dataset.n] = t.value; n.script = null; n.reply = null; n.sCallAfter = null; n.sTextForgot = null; n.sCallForgot = null;
+    n[t.dataset.n] = t.value; n.script = null; n.reply = null; n.sCallAfter = null; n.sTextForgot = null; n.sCallForgot = null; n.sAsk = null; n.sFirst = null;
     if(t.dataset.n === "relOther") n.rel = t.value.trim() ? "other" : "";
     save();
     if(["name","by","relOther"].includes(t.dataset.n)) t.classList.toggle("miss", !t.value.trim());
