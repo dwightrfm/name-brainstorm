@@ -63,6 +63,8 @@ header{position:sticky;top:0;z-index:20;background:rgba(244,246,246,.82);backdro
 .st.now{border-color:var(--tea);color:var(--ink);box-shadow:0 0 0 3px var(--teabg)}
 .st.now b{background:var(--ink);color:#fff}
 .st.lock{opacity:.5;cursor:not-allowed}
+.st.tab{margin-left:6px;padding:5px 12px;border-color:var(--gold);background:var(--goldbg);color:var(--brn)}
+.st.tab.now{border-color:var(--brn);color:var(--ink);box-shadow:0 0 0 3px var(--goldbg)}
 
 main{max-width:900px;margin:0 auto;padding:20px 16px 40px}
 .card{border-radius:20px;padding:20px;margin-bottom:16px}
@@ -476,6 +478,25 @@ function P(){
   const he = db.me.pron === "she" ? "she" : "he";
   return {he, He:cap(he), his: he === "she" ? "her" : "his"};
 }
+/* Intro text: what a friend sends about you. Uses your first name from Me (defaults to Dwight). */
+function introText(){
+  const p = P(), nm = first(db.me.name) || "Dwight";
+  return `You should meet my friend ${nm}. ${p.He} helps families get their money working for them: protect what they have, grow it, and keep more of it. ${p.He} also shows others how to do the same thing. I think you two would hit it off.`;
+}
+let tab = "";
+function introTabHTML(){
+  return `
+    <div class="card glass">
+      <p class="eyebrow">Anytime &middot; For your friend to send</p>
+      <h2>The <em>intro text</em></h2>
+      <p class="lead">Give this to the person making the introduction. They send it to their friend about you.</p>
+      <div class="say gold"><small>Your friend sends</small><p>${esc(introText())}</p></div>
+      <div class="acts">
+        <button class="btn teal" data-copyintro>Copy</button>
+        <a class="btn" data-smsintro href="#">Text it</a>
+      </div>
+    </div>`;
+}
 function fill(s){
   const p = P();
   return String(s||"").replace(/\{he\}/g, p.he).replace(/\{He\}/g, p.He).replace(/\{intro\}/g, introName());
@@ -668,14 +689,15 @@ function renderHeader(){
     return `<option value="${x.id}"${x.id===db.current?" selected":""}>${esc(x.intro.trim() || "New introducer")} &middot; ${n} name${n===1?"":"s"}</option>`;
   }).join("");
   $("#steps").innerHTML = STEPS.map((st, i) => {
-    const n = i + 1, ok = n < s.max || (n <= s.max && !gate(n) && n !== s.step), now = n === s.step, lock = n > s.max;
+    const n = i + 1, ok = n < s.max || (n <= s.max && !gate(n) && n !== s.step), now = !tab && n === s.step, lock = n > s.max;
     return `<button class="st${ok?" ok":""}${now?" now":""}${lock?" lock":""}" data-go="${n}"${lock?' aria-disabled="true"':""}><b>${ok && !now ? "&#10003;" : n}</b>${st.t}</button>`;
-  }).join("");
+  }).join("") + `<button class="st tab${tab==="intro"?" now":""}" data-tab="intro">Intro text</button>`;
   const nowEl = $("#steps .now"); if(nowEl) nowEl.scrollIntoView({inline:"center", block:"nearest"});
 }
 
 function renderNav(){
   const s = cur(), g = gate(s.step), r = $("#reason");
+  $(".nav").style.display = tab ? "none" : "";
   $("#back").style.visibility = s.step > 1 ? "visible" : "hidden";
   const nx = $("#next");
   if(s.step === 6){ nx.style.display = "none"; r.className = "reason ok"; r.textContent = "Last step. Work it over the next 2 days."; return; }
@@ -933,7 +955,7 @@ function bodyHTML(n){
 }
 
 function renderStep(){
-  $("#main").innerHTML = stepHTML();
+  $("#main").innerHTML = tab === "intro" ? introTabHTML() : stepHTML();
   tickClocks();
 }
 function renderAll(){ renderHeader(); renderStep(); renderNav(); }
@@ -955,6 +977,7 @@ setInterval(tickClocks, 30000);
 function go(n){
   const s = cur();
   if(n < 1 || n > STEPS.length || n > s.max) return;
+  tab = "";
   s.step = n; save(); jog = null; renderAll(); window.scrollTo({top:0, behavior:"smooth"});
 }
 $("#next").onclick = () => {
@@ -962,7 +985,11 @@ $("#next").onclick = () => {
   s.step++; s.max = Math.max(s.max, s.step); save(); jog = null; renderAll(); window.scrollTo({top:0, behavior:"smooth"});
 };
 $("#back").onclick = () => go(cur().step - 1);
-$("#steps").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if(b) go(+b.dataset.go); });
+$("#steps").addEventListener("click", e => {
+  const tb = e.target.closest("[data-tab]");
+  if(tb){ tab = tb.dataset.tab; renderAll(); window.scrollTo({top:0, behavior:"smooth"}); return; }
+  const b = e.target.closest("[data-go]"); if(b) go(+b.dataset.go);
+});
 
 function nameById(id){ return cur().names.find(n => n.id === id); }
 function addName(door){
@@ -1024,6 +1051,9 @@ document.addEventListener("click", e => {
     sm.href = smsFor(k); // follows the link into Messages
     markSent(k); setTimeout(() => { renderStep(); refresh(); }, 400); return;
   }
+  if(t.closest("[data-copyintro]")){ copy(introText()); return; }
+  const si = t.closest("[data-smsintro]");
+  if(si){ si.href = smsHref("", introText()); return; }
   const cp = t.closest("[data-copy]");
   if(cp){
     const k = cp.dataset.copy;
